@@ -1,0 +1,72 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*", "vendor/*", "tests"]
+
+# B-rep foundation copied from the upstream geometry stack under MIT OR Apache-2.0.
+# `solidcore` itself is consumed from crates.io (Apache-2.0); only its small
+# `solidcore-record` data crate is vendored here because it is not published.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+authors = ["STEP Feature Inspector contributors"]
+
+[workspace.dependencies]
+# internal B-rep foundation
+brep-profile = { path = "vendor/brep-profile" }
+brep-geom = { path = "vendor/brep-geom" }
+brep-step = { path = "vendor/brep-step" }
+brep-smlib = { path = "vendor/brep-smlib" }
+brep-kernel = { path = "vendor/brep-kernel" }
+solidcore-record = { path = "vendor/solidcore-record" }
+
+# internal application crates
+inspector-model = { path = "crates/model" }
+inspector-brep = { path = "crates/brep" }
+inspector-features = { path = "crates/features" }
+inspector-report = { path = "crates/report" }
+inspector-view = { path = "crates/view" }
+
+# external: B-rep kernel and data
+solidcore = { path = "vendor/solidcore" }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+log = "0.4"
+spade = { version = "2.15", default-features = false, features = ["std"] }
+web-time = "1"
+rayon = "1.12"
+flate2 = "1.1"
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+# external: desktop UI
+egui = { version = "0.37", features = ["default_fonts"] }
+eframe = { version = "0.37", default-features = false, features = ["persistence", "default_fonts", "wgpu"] }
+egui-wgpu = "0.37"
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+rfd = "0.17"
+rust_xlsxwriter = "0.105"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Keep vendored upstream code compiling unchanged in structure; new crates opt in
+# to stricter lints in their own crate roots.
+dbg_macro = "warn"
+todo = "warn"
+too_many_arguments = "allow"
+type_complexity = "allow"
+neg_cmp_op_on_partial_ord = "allow"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16

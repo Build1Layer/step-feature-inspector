@@ -1,0 +1,29 @@
+[package]
+name = "inspector-tests"
+description = "Integration tests for discovery, feature analysis and Excel export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+inspector-brep = { workspace = true }
+inspector-model = { workspace = true }
+inspector-features = { workspace = true }
+inspector-report = { workspace = true }
+serde_json = { workspace = true }
+
+[[test]]
+name = "discover"
+path = "discover.rs"
+
+[[test]]
+name = "features"
+path = "features.rs"
+
+[[test]]
+name = "report"
+path = "report.rs"

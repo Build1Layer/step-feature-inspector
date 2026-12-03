@@ -1,0 +1,30 @@
+[package]
+name = "brep-kernel"
+description = "B-rep boundary: STEP import, body access, exact face surfaces and display meshes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+solidcore-record = { workspace = true }
+brep-geom = { workspace = true }
+brep-smlib = { workspace = true }
+brep-profile = { workspace = true }
+brep-step = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+log = { workspace = true }
+spade = { workspace = true }
+web-time = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = { workspace = true }
+
+[dev-dependencies]
+brep-profile = { workspace = true, features = ["enabled"] }
+proptest = { workspace = true }

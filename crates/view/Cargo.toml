@@ -1,0 +1,23 @@
+[package]
+name = "inspector-view"
+description = "egui desktop shell, lightweight 3D viewport and analysis panels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+inspector-brep = { workspace = true }
+inspector-model = { workspace = true }
+inspector-features = { workspace = true }
+inspector-report = { workspace = true }
+brep-geom = { workspace = true }
+solidcore-record = { workspace = true }
+egui = { workspace = true }
+eframe = { workspace = true }
+rfd = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,20 @@
+[package]
+name = "solidcore-record"
+description = "Geometry as data: the portable B-rep record and its serde form (Apache-2.0 upstream)"
+edition = "2024"
+license = "Apache-2.0"
+version = "0.1.0"
+rust-version = "1.88"
+repository = "https://github.com/tangency-labs/solidcore"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+flate2 = { workspace = true }

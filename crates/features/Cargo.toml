@@ -1,0 +1,18 @@
+[package]
+name = "inspector-features"
+description = "Exact-surface candidate feature recognition and hole-type inference"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+inspector-brep = { workspace = true }
+brep-kernel = { workspace = true }
+brep-geom = { workspace = true }
+solidcore-record = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

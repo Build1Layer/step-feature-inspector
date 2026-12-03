@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: >-
+          cargo test --workspace
+          --exclude solidcore --exclude solidcore-record
+          --exclude brep-profile --exclude brep-geom
+          --exclude brep-step --exclude brep-smlib --exclude brep-kernel
+      - name: Naming audit
+        shell: bash
+        run: |
+          if grep -RIniE 'solidcraft|solvecraft' \
+            --exclude-dir=target --exclude-dir=.git \
+            --exclude='LICENSE-*' --exclude='NOTICE' \
+            --exclude='ATTRIBUTION.md' --exclude='THIRD-PARTY-LICENSES.txt' \
+            --exclude='ci.yml' .; then
+            echo "Found a disallowed product name outside legal files"
+            exit 1
+          fi

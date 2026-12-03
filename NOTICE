@@ -1,0 +1,30 @@
+STEP查看及特征提取器 (step-feature-inspector)
+Copyright (c) 2026 step-feature-inspector contributors.
+
+Licensed under the MIT License or the Apache License, Version 2.0, at your option
+(LICENSE-MIT, LICENSE-APACHE).
+
+Third-party material
+
+This project contains code derived from the following upstream projects:
+
+- SolidCraft, Copyright (c) 2026 SolidCraft contributors, licensed MIT OR Apache-2.0.
+  The geometry stack under vendor/brep-* was copied, renamed and adapted from its
+  crates/profile, geom, step, smlib and kernel.
+
+- SolidCore, Copyright (c) 2026 The solidcore contributors, licensed Apache-2.0
+  (https://github.com/tangency-labs/solidcore). Its crates/solidcore and
+  crates/solidcore-record are vendored under vendor/. SolidCore is a pure-Rust port
+  of the SMLib and SM_API components of USD BRep, Apache-2.0. USD BRep is
+  Copyright (c) 2020-2026 NVIDIA CORPORATION & AFFILIATES.
+
+- egui / eframe, rust_xlsxwriter, rfd, serde, thiserror and the other crates in
+  Cargo.lock are third-party dependencies with their own licences; see
+  THIRD-PARTY-LICENSES.txt for the collected licence texts.
+
+ATTRIBUTION.md records the exact source, licence and modifications for every
+derived file. Upstream product names are retained here solely to meet legal
+notice obligations.
+
+This project is independent and is not affiliated with, sponsored by or endorsed by
+any commercial CAD vendor.

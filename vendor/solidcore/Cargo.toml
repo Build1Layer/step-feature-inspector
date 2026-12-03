@@ -1,0 +1,23 @@
+[package]
+name = "solidcore"
+description = "B-rep solid modeling kernel: pure-Rust port of NVIDIA's SMLib (Apache-2.0)"
+edition = "2021"
+license = "Apache-2.0"
+version = "1.0.1"
+rust-version.workspace = true
+repository = "https://github.com/tangency-labs/solidcore"
+publish = false
+
+[features]
+curve-memo-off = []
+profile = []
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
