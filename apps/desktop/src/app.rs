@@ -348,9 +348,13 @@ impl InspectorApp {
                 }
             }
             ui.separator();
-            let clear_tip = if has_files { "清空列表" } else { no_models };
+            let clear_tip = if has_files { "清空列表和视口" } else { no_models };
             if icon_button(ui, "delete", clear_tip, style::PEACH, has_files) {
                 if has_files {
+                    if let Err(e) = self.solve.run("file.new", json!({})) {
+                        let msg = format!("清空视口失败：{e}");
+                        self.notify(&ctx, &msg);
+                    }
                     self.files.clear();
                     self.analyses.clear();
                     self.selected = None;
@@ -538,6 +542,7 @@ pub fn create_app(cc: &eframe::CreationContext<'_>) -> InspectorApp {
     style::apply(&cc.egui_ctx);
     let mut solve = SolveApp::new(Session::default(), Services::default());
     solve.embed_viewport = true;
+    solve.context_menu_enabled = false; // inspection only: no CAD editing via right-click
     solve.preferences.language = "zh".into();
     solve.ui.visual_style = 0; // shaded with edges: solid is the default
     solve.ui.show_grid = false; // hide the ground grid

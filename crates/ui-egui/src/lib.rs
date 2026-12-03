@@ -562,6 +562,9 @@ pub struct SolveApp {
     /// the app through the browser API. Only the 3D viewport stays — its camera path and the
     /// in-canvas sketch overlays and dimension boxes are part of `viewport::show` itself.
     pub embed_viewport: bool,
+    /// Whether the viewport right-click context menu is shown. Host apps that only view
+    /// models (no CAD editing) turn this off; the full editor keeps the default.
+    pub context_menu_enabled: bool,
     pub session: Session,
     pub ui: UiState,
     pub(crate) shell: shell::State,
@@ -1003,6 +1006,7 @@ impl SolveApp {
             embedded: false,
             embed_editor: false,
             embed_viewport: false,
+            context_menu_enabled: true,
             home: home::HomeState::default(),
             space_mouse: Default::default(),
             file_load: file_load::FileLoad::default(),
@@ -3680,7 +3684,9 @@ impl SolveApp {
         mesh_units::show(self, ui.ctx());
         stand_up::show(self, ui.ctx());
         prefs_notice::show(self, ui.ctx());
-        context_menu::show(self, ui.ctx());
+        if self.context_menu_enabled {
+            context_menu::show(self, ui.ctx());
+        }
         mouse_gesture::show(self, ui.ctx());
         delete::show(self, ui.ctx());
         easyprint_ui::show(self, ui.ctx());

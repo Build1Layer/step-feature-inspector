@@ -3518,6 +3518,7 @@ version = "0.40.0-rc.3"
 dependencies = [
  "eframe",
  "egui",
+ "image",
  "inspector-engine",
  "inspector-gpu",
  "inspector-kernel",
