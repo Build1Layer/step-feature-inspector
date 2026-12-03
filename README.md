@@ -4,9 +4,11 @@
 
 ## 下载 Windows 版
 
-无需安装 Rust。打开[最新发布页](https://github.com/Build1Layer/step-feature-inspector/releases/latest)，下载 `step-feature-inspector-windows-x86_64.zip`，解压后运行 `step-feature-inspector.exe` 即可。
+打开[最新发布页](https://github.com/Build1Layer/step-feature-inspector/releases/latest)，优先下载 `step-feature-inspector-setup.exe`。安装器会把程序安装到当前用户目录，默认创建桌面快捷方式和开始菜单入口，并提供卸载入口。
 
-发布包中也提供带版本号的同名压缩包，方便固定版本使用。
+也可以下载 `step-feature-inspector-windows-x86_64.zip`，解压后运行 `step-feature-inspector.exe`。
+
+发布包中也提供带版本号的同名压缩包，方便固定版本使用。Windows SmartScreen 与代码签名说明见 [`docs/code-signing.md`](docs/code-signing.md)；仓库的公开签名政策见 [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md)。
 
 ## 功能
 

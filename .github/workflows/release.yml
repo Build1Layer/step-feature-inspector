@@ -8,39 +8,96 @@ on:
 permissions:
   contents: write
 
+env:
+  SOURCE_RELEASE: v0.2.0
+
 jobs:
-  windows-x86_64:
+  windows-installer:
     runs-on: windows-latest
+    env:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+      SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+      SIGNPATH_ARTIFACT_CONFIG_SLUG: ${{ secrets.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+      SIGNPATH_SOURCE_ALIGNED: ${{ vars.SIGNPATH_SOURCE_ALIGNED }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.99.1"
-          components: rustfmt, clippy
-
-      - name: Build release executable
-        run: cargo build --release --locked -p step-feature-inspector
-
-      - name: Package Windows archive
+      - name: Install Inno Setup
         shell: pwsh
         run: |
-          $versioned = "step-feature-inspector-$env:GITHUB_REF_NAME-windows-x86_64.zip"
-          $latest = "step-feature-inspector-windows-x86_64.zip"
-          $stage = Join-Path $env:RUNNER_TEMP "sfi-release"
-          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Path $stage | Out-Null
-          Copy-Item "target/release/step-feature-inspector.exe" $stage
-          Copy-Item @(
-            "README.md",
-            "LICENSE-APACHE",
-            "LICENSE-MIT",
-            "NOTICE",
-            "ATTRIBUTION.md",
-            "THIRD-PARTY-LICENSES.txt"
-          ) $stage
-          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $versioned
-          Copy-Item $versioned $latest
+          winget install --id JRSoftware.InnoSetup.7 --exact --silent --accept-source-agreements --accept-package-agreements
+          $iscc = @(
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { Write-Error "Inno Setup 7 compiler not found"; exit 1 }
+          Write-Host "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Download original inspector binary
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, release | Out-Null
+          gh release download $env:SOURCE_RELEASE `
+            --repo $env:GITHUB_REPOSITORY `
+            --pattern 'step-feature-inspector-windows-x86_64.zip' `
+            --dir release
+          Expand-Archive -Path 'release\step-feature-inspector-windows-x86_64.zip' -DestinationPath dist -Force
+          if (-not (Test-Path 'dist\step-feature-inspector.exe')) { Write-Error "Original exe not found"; exit 1 }
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          & $env:ISCC 'installer\step-feature-inspector.iss' `
+            "/DMyAppVersion=$env:GITHUB_REF_NAME" `
+            "/DMyAppVersionNumber=$version"
+          $setup = Get-ChildItem 'dist' -Filter 'step-feature-inspector-*-setup.exe' |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $setup) { Write-Error "Installer not found"; exit 1 }
+          Copy-Item $setup.FullName 'dist\step-feature-inspector-setup.exe' -Force
+          Copy-Item 'release\step-feature-inspector-windows-x86_64.zip' `
+            "dist\step-feature-inspector-$env:GITHUB_REF_NAME-windows-x86_64.zip" -Force
+
+      - name: Upload unsigned installer for signing
+        if: ${{ env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_SOURCE_ALIGNED == 'true' }}
+        id: upload_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: dist/step-feature-inspector-setup.exe
+          if-no-files-found: error
+
+      - name: Sign installer with SignPath
+        if: ${{ env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_SOURCE_ALIGNED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ secrets.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload_unsigned.outputs.artifact-id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: signed
+
+      - name: Replace installer with signed copy
+        if: ${{ env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_SOURCE_ALIGNED == 'true' }}
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem 'signed' -Recurse -File -Filter 'step-feature-inspector-setup.exe' |
+            Select-Object -First 1
+          if (-not $signed) {
+            $signed = Get-ChildItem 'signed' -Recurse -File -Filter '*.exe' | Select-Object -First 1
+          }
+          if (-not $signed) { Write-Error "Signed installer not found"; exit 1 }
+          Copy-Item $signed.FullName 'dist\step-feature-inspector-setup.exe' -Force
 
       - name: Publish release assets
         shell: pwsh
@@ -48,10 +105,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $assets = @(
-            "step-feature-inspector-$env:GITHUB_REF_NAME-windows-x86_64.zip",
-            "step-feature-inspector-windows-x86_64.zip"
+            'dist\step-feature-inspector-setup.exe',
+            "dist\step-feature-inspector-$env:GITHUB_REF_NAME-windows-x86_64.zip",
+            'release\step-feature-inspector-windows-x86_64.zip'
           )
-          gh release create $env:GITHUB_REF_NAME @assets `
-            --title $env:GITHUB_REF_NAME `
-            --generate-notes `
-            --verify-tag
+          if (gh release view $env:GITHUB_REF_NAME > $null 2>&1) {
+            gh release upload $env:GITHUB_REF_NAME @assets --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME @assets `
+              --title $env:GITHUB_REF_NAME `
+              --generate-notes `
+              --verify-tag
+          }
