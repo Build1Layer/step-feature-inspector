@@ -34,7 +34,7 @@ jobs:
             "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { Write-Error "Inno Setup 7 compiler not found"; exit 1 }
-          Write-Host "ISCC=$iscc" >> $env:GITHUB_ENV
+          Add-Content -Path $env:GITHUB_ENV -Value "ISCC=$iscc" -Encoding utf8
 
       - name: Download original inspector binary
         shell: pwsh
