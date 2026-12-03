@@ -26,6 +26,7 @@ pub struct InspectorApp {
 }
 
 pub fn create_app(cc: &eframe::CreationContext<'_>) -> InspectorApp {
+    crate::fonts::install(&cc.egui_ctx);
     style::apply(&cc.egui_ctx);
     InspectorApp {
         files: Vec::new(),

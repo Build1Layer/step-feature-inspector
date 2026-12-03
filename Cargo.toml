@@ -6,7 +6,7 @@ members = ["crates/*", "apps/*", "vendor/*", "tests"]
 # `solidcore` itself is consumed from crates.io (Apache-2.0); only its small
 # `solidcore-record` data crate is vendored here because it is not published.
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"

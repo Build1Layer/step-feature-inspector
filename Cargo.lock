@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "brep-geom"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -160,7 +160,7 @@ dependencies = [
 
 [[package]]
 name = "brep-kernel"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brep-geom",
  "brep-profile",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "brep-profile"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "web-time",
@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "brep-smlib"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brep-geom",
  "brep-profile",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "brep-step"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brep-geom",
  "brep-profile",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "inspector-brep"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brep-geom",
  "brep-kernel",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "inspector-features"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brep-geom",
  "brep-kernel",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "inspector-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "inspector-brep",
  "inspector-features",
@@ -977,7 +977,7 @@ dependencies = [
 
 [[package]]
 name = "inspector-report"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "inspector-features",
  "rust_xlsxwriter",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "inspector-tests"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "inspector-brep",
  "inspector-features",
@@ -997,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "inspector-view"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brep-geom",
  "eframe",
@@ -2342,7 +2342,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "step-feature-inspector"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "eframe",
  "egui",

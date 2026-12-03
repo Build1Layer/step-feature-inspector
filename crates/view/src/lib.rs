@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod charts;
+pub mod fonts;
 pub mod style;
 pub mod viewport;
 
