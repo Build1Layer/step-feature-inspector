@@ -1,0 +1,57 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x86_64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+
+      - name: Build release executable
+        run: cargo build --release --locked -p step-feature-inspector
+
+      - name: Package Windows archive
+        shell: pwsh
+        run: |
+          $versioned = "step-feature-inspector-$env:GITHUB_REF_NAME-windows-x86_64.zip"
+          $latest = "step-feature-inspector-windows-x86_64.zip"
+          $stage = Join-Path $env:RUNNER_TEMP "sfi-release"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item "target/release/step-feature-inspector.exe" $stage
+          Copy-Item @(
+            "README.md",
+            "LICENSE-APACHE",
+            "LICENSE-MIT",
+            "NOTICE",
+            "ATTRIBUTION.md",
+            "THIRD-PARTY-LICENSES.txt"
+          ) $stage
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $versioned
+          Copy-Item $versioned $latest
+
+      - name: Publish release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $assets = @(
+            "step-feature-inspector-$env:GITHUB_REF_NAME-windows-x86_64.zip",
+            "step-feature-inspector-windows-x86_64.zip"
+          )
+          gh release create $env:GITHUB_REF_NAME @assets `
+            --title $env:GITHUB_REF_NAME `
+            --generate-notes `
+            --verify-tag

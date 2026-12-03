@@ -2,6 +2,11 @@
 
 一个独立的桌面工具：打开单个 STEP/STL 文件或批量扫描文件夹，在 3D 视图中查看模型，识别孔、凸台、圆角、倒角、球面与自由曲面候选特征，并导出汇总/明细 Excel 报告。
 
+## 下载 Windows 版
+
+无需安装 Rust。打开[最新发布页](https://github.com/Build1Layer/step-feature-inspector/releases/latest)，下载 `step-feature-inspector-windows-x86_64.zip`，解压后运行 `step-feature-inspector.exe` 即可。
+
+发布包中也提供带版本号的同名压缩包，方便固定版本使用。
 
 ## 功能
 
